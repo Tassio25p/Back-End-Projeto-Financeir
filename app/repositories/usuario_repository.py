@@ -1,3 +1,4 @@
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.usuario_model import Usuario
@@ -14,27 +15,27 @@ class UsuarioRepository:
     @staticmethod
     def buscar_por_email(db: Session, email: str):
         """
-        Busca um usuário pelo e-mail.
-
-        Usado no cadastro para verificar se já existe conta
-        e no login para encontrar o usuário.
+        Busca um usuário pelo e-mail com comparação estrita e case-insensitive.
         """
-        return db.query(Usuario).filter(Usuario.email == email).first()
+        if not email:
+            return None
+        email_clean = email.strip().lower()
+        return db.query(Usuario).filter(func.lower(Usuario.email) == email_clean).first()
 
     @staticmethod
     def buscar_por_id(db: Session, usuario_id: int):
         """
         Busca um usuário pelo ID.
-
-        Será usado  para identificar o usuário logado pelo token.
         """
         return db.query(Usuario).filter(Usuario.id == usuario_id).first()
 
     @staticmethod
     def criar(db: Session, usuario: Usuario):
         """
-        Salva um novo usuário no banco.
+        Salva um novo usuário no banco garantindo e-mail higienizado em caixa baixa.
         """
+        if usuario.email:
+            usuario.email = usuario.email.strip().lower()
         db.add(usuario)
         db.commit()
         db.refresh(usuario)
@@ -47,6 +48,8 @@ class UsuarioRepository:
         Atualiza os campos de um usuário.
         """
         for campo, valor in dados.items():
+            if campo == "email" and valor:
+                valor = str(valor).strip().lower()
             setattr(usuario, campo, valor)
 
         db.commit()

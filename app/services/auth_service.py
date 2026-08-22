@@ -46,7 +46,8 @@ class AuthService:
         Registra um novo usuário no sistema e cria categorias iniciais.
         """
 
-        usuario_existente = UsuarioRepository.buscar_por_email(db, dados.email)
+        email_clean = dados.email.strip().lower()
+        usuario_existente = UsuarioRepository.buscar_por_email(db, email_clean)
 
         if usuario_existente:
             raise HTTPException(
@@ -58,7 +59,7 @@ class AuthService:
 
         novo_usuario = Usuario(
             nome=dados.nome,
-            email=dados.email,
+            email=email_clean,
             telefone=dados.telefone,
             senha_hash=senha_hash,
             provedor_auth="local",
@@ -92,7 +93,8 @@ class AuthService:
         Realiza login com e-mail e senha.
         """
 
-        usuario = UsuarioRepository.buscar_por_email(db, dados.email)
+        email_clean = dados.email.strip().lower()
+        usuario = UsuarioRepository.buscar_por_email(db, email_clean)
 
         if not usuario:
             raise HTTPException(
@@ -119,7 +121,6 @@ class AuthService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Usuário inativo."
             )
-
 
         token = criar_token_acesso({
             "sub": str(usuario.id),
@@ -165,27 +166,29 @@ class AuthService:
                     detail="Token do Google inválido ou expirado."
                 )
 
-        email = id_info.get("email")
-        if not email:
+        email_raw = id_info.get("email")
+        if not email_raw:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="E-mail não fornecido pelo Google."
             )
 
-        name = id_info.get("name") or email.split("@")[0]
+        email_clean = email_raw.strip().lower()
+        name = id_info.get("name") or email_clean.split("@")[0]
         picture = id_info.get("picture")
-        sub_id = id_info.get("sub")
+        google_sub_id = id_info.get("sub")
 
-        usuario = UsuarioRepository.buscar_por_email(db, email)
+        # Busca estrita no banco pelo email sanitizado
+        usuario = UsuarioRepository.buscar_por_email(db, email_clean)
 
         if not usuario:
             novo_usuario = Usuario(
                 nome=name,
-                email=email,
+                email=email_clean,
                 foto_url=picture,
                 senha_hash=None,
                 provedor_auth="google",
-                google_id=sub_id,
+                google_id=google_sub_id,
                 email_verificado=True,
                 ativo=True,
                 saldo_inicial=0,
@@ -209,7 +212,7 @@ class AuthService:
                 db.rollback()
         else:
             if not usuario.google_id:
-                usuario.google_id = sub_id
+                usuario.google_id = google_sub_id
                 if picture and not usuario.foto_url:
                     usuario.foto_url = picture
                 db.commit()
@@ -221,6 +224,7 @@ class AuthService:
                 detail="Usuário inativo."
             )
 
+        # O 'sub' do JWT DEVE ser estritamente o ID numérico real do usuário no nosso banco de dados
         token = criar_token_acesso({
             "sub": str(usuario.id),
             "email": usuario.email
