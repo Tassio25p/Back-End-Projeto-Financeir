@@ -48,7 +48,7 @@ def login_usuario(
 ):
     """
     Rota para login do usuário.
-    Grava o token JWT em um cookie HttpOnly seguro.
+    Grava o token JWT em um cookie HttpOnly seguro e cross-site (SameSite=None; Secure).
     """
     resultado = AuthService.login(db, dados)
     token = resultado["access_token"]
@@ -57,8 +57,8 @@ def login_usuario(
         key="access_token",
         value=token,
         httponly=True,
-        samesite="lax",
-        secure=False,
+        samesite="none",
+        secure=True,
         max_age=60 * 60 * 24 * 7,  # 7 dias
         path="/"
     )
@@ -76,7 +76,7 @@ def login_com_google(
 ):
     """
     Rota para login/cadastro via Google OAuth 2.0.
-    Grava o token JWT em um cookie HttpOnly seguro.
+    Grava o token JWT em um cookie HttpOnly seguro e cross-site (SameSite=None; Secure).
     """
     resultado = AuthService.login_com_google(db, dados.credential)
     token = resultado["access_token"]
@@ -85,8 +85,8 @@ def login_com_google(
         key="access_token",
         value=token,
         httponly=True,
-        samesite="lax",
-        secure=False,
+        samesite="none",
+        secure=True,
         max_age=60 * 60 * 24 * 7,  # 7 dias
         path="/"
     )
@@ -99,8 +99,14 @@ def logout_usuario(response: Response):
     """
     Encerra a sessão removendo o cookie HttpOnly access_token.
     """
-    response.delete_cookie(key="access_token", path="/")
+    response.delete_cookie(
+        key="access_token",
+        path="/",
+        samesite="none",
+        secure=True
+    )
     return {"mensagem": "Logout realizado com sucesso."}
+
 
 
 

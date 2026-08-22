@@ -27,18 +27,23 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
 
-# Lista de origens permitidas explícitas para cookies HttpOnly.
+# Lista de origens permitidas explícitas para cookies HttpOnly cross-site.
 origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:3000",
+    "https://projeto-financeiro-frontend-nine.vercel.app",
 ]
 
-if settings.FRONTEND_URL and settings.FRONTEND_URL not in origins:
-    origins.append(settings.FRONTEND_URL)
+if settings.FRONTEND_URL:
+    url = settings.FRONTEND_URL.rstrip("/")
+    if url not in origins:
+        origins.append(url)
 
-if settings.FRONTEND_PROD_URL and settings.FRONTEND_PROD_URL not in origins:
-    origins.append(settings.FRONTEND_PROD_URL)
+if settings.FRONTEND_PROD_URL:
+    url = settings.FRONTEND_PROD_URL.rstrip("/")
+    if url not in origins:
+        origins.append(url)
 
 
 # Middleware de CORS.
@@ -50,6 +55,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 
 
