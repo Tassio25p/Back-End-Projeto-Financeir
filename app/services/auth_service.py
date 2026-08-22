@@ -1,7 +1,8 @@
+import requests as http_requests
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from google.oauth2 import id_token
-from google.auth.transport import requests
+from google.auth.transport import requests as google_requests
 
 from app.config import settings
 from app.models.usuario_model import Usuario
@@ -133,20 +134,36 @@ class AuthService:
     @staticmethod
     def login_com_google(db: Session, credential: str):
         """
-        Valida a credencial (ID token) recebida do Google Identity Services
+        Valida a credencial recebida do Google (access_token ou id_token)
         e efetua a autenticação ou registro do usuário.
         """
+        id_info = None
+
+        # 1. Tenta obter o perfil através do endpoint UserInfo usando o access_token
         try:
-            id_info = id_token.verify_oauth2_token(
-                credential,
-                requests.Request(),
-                settings.GOOGLE_CLIENT_ID
+            resp = http_requests.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {credential}"},
+                timeout=5
             )
+            if resp.status_code == 200:
+                id_info = resp.json()
         except Exception:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Token do Google inválido ou expirado."
-            )
+            id_info = None
+
+        # 2. Fallback: se falhar o UserInfo API, tenta validar como ID Token JWT do Google
+        if not id_info or not id_info.get("email"):
+            try:
+                id_info = id_token.verify_oauth2_token(
+                    credential,
+                    google_requests.Request(),
+                    settings.GOOGLE_CLIENT_ID
+                )
+            except Exception:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Token do Google inválido ou expirado."
+                )
 
         email = id_info.get("email")
         if not email:
