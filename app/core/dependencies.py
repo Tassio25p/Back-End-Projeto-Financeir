@@ -1,6 +1,6 @@
 from typing import Optional
 from fastapi import Depends, HTTPException, status, Request
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -9,59 +9,70 @@ from app.repositories.usuario_repository import UsuarioRepository
 from app.models.usuario_model import Usuario
 
 
-# HTTPBearer opcional para compatibilidade e Swagger UI
-bearer_scheme = HTTPBearer(auto_error=False)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 
 
 def get_current_user(
-    request: Request,
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    token: Optional[str] = Depends(oauth2_scheme),
+    request: Request = None,
     db: Session = Depends(get_db)
 ) -> Usuario:
     """
-    Retorna o usuário autenticado a partir do cookie HttpOnly 'access_token'
-    ou do header 'Authorization: Bearer <token>'.
+    Retorna o usuário autenticado a partir do header 'Authorization: Bearer <token>'
+    ou do cookie HttpOnly 'access_token'.
     """
 
-    erro_credenciais = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Não foi possível validar as credenciais.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    jwt_token = token
 
-    # 1. Tenta extrair o token do cookie HttpOnly
-    token = request.cookies.get("access_token")
-
-    # 2. Fallback: se não houver cookie, tenta pegar do Header Authorization Bearer
-    if not token:
+    if not jwt_token and request:
         auth_header = request.headers.get("Authorization")
         if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header.split(" ")[1]
-        elif credentials:
-            token = credentials.credentials
+            jwt_token = auth_header.split(" ")[1]
+        else:
+            jwt_token = request.cookies.get("access_token")
 
-    if not token:
-        raise erro_credenciais
+    if not jwt_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Não foi possível validar as credenciais.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
-    payload = verificar_token(token)
+    payload = verificar_token(jwt_token)
 
     if payload is None:
-        raise erro_credenciais
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Não foi possível validar as credenciais.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
-    usuario_id = payload.get("sub")
+    usuario_id_raw = payload.get("sub")
 
-    if usuario_id is None:
-        raise erro_credenciais
+    if usuario_id_raw is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Não foi possível validar as credenciais.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     try:
-        usuario_id = int(usuario_id)
-    except ValueError:
-        raise erro_credenciais
+        usuario_id = int(usuario_id_raw)
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Não foi possível validar as credenciais.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     usuario = UsuarioRepository.buscar_por_id(db, usuario_id)
 
     if usuario is None:
-        raise erro_credenciais
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Não foi possível validar as credenciais.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     return usuario
 
