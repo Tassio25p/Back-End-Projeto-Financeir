@@ -1,3 +1,6 @@
+import calendar
+import uuid
+from datetime import date
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -62,32 +65,115 @@ class TransacaoService:
     @staticmethod
     def criar(db: Session, dados: TransacaoCreate, usuario_logado: Usuario):
         """
-        Cria uma nova transação para o usuário logado.
+        Cria uma nova transação ou um grupo de transações parceladas.
         """
 
         TransacaoService.validar_tipo(dados.tipo)
         TransacaoService.validar_valor(dados.valor)
         TransacaoService.validar_categoria(db, dados.categoria_id, usuario_logado)
 
-        nova_transacao = Transacao(
-            descricao=dados.descricao,
-            valor=dados.valor,
-            tipo=dados.tipo,
-            data=dados.data,
-            metodo_pagamento=dados.metodo_pagamento,
-            observacao=dados.observacao,
-            usuario_id=usuario_logado.id,
-            categoria_id=dados.categoria_id
-        )
+        status_val = dados.status or "pago"
+        data_venc = dados.data_vencimento or dados.data
+        is_fixed_val = dados.is_fixed or False
 
-        return TransacaoRepository.criar(db, nova_transacao)
+        if dados.is_parcelado and dados.num_parcelas and dados.num_parcelas > 1:
+            grupo_id = f"group_{uuid.uuid4().hex[:12]}"
+            num_parcelas = dados.num_parcelas
+            valor_parcela = round(dados.valor / num_parcelas, 2)
+
+            primeira_transacao = None
+
+            for i in range(num_parcelas):
+                # Soma i meses à data inicial
+                m = dados.data.month - 1 + i
+                y = dados.data.year + m // 12
+                m = m % 12 + 1
+                d = min(dados.data.day, calendar.monthrange(y, m)[1])
+                data_parcela = date(y, m, d)
+
+                t = Transacao(
+                    descricao=f"{dados.descricao} ({i + 1}/{num_parcelas})",
+                    valor=valor_parcela,
+                    tipo=dados.tipo,
+                    data=data_parcela,
+                    metodo_pagamento=dados.metodo_pagamento,
+                    observacao=dados.observacao,
+                    is_recorrente=False,
+                    is_fixed=is_fixed_val,
+                    is_parcelado=True,
+                    num_parcelas=num_parcelas,
+                    parcela_atual=i + 1,
+                    grupo_parcela_id=grupo_id,
+                    status=status_val,
+                    data_vencimento=data_parcela,
+                    usuario_id=usuario_logado.id,
+                    categoria_id=dados.categoria_id
+                )
+                if i == 0:
+                    primeira_transacao = TransacaoRepository.criar(db, t)
+                else:
+                    db.add(t)
+
+            db.commit()
+            return primeira_transacao
+        else:
+            nova_transacao = Transacao(
+                descricao=dados.descricao,
+                valor=dados.valor,
+                tipo=dados.tipo,
+                data=dados.data,
+                metodo_pagamento=dados.metodo_pagamento,
+                observacao=dados.observacao,
+                is_recorrente=dados.is_recorrente or False,
+                is_fixed=is_fixed_val,
+                is_parcelado=False,
+                num_parcelas=None,
+                parcela_atual=None,
+                grupo_parcela_id=None,
+                status=status_val,
+                data_vencimento=data_venc,
+                usuario_id=usuario_logado.id,
+                categoria_id=dados.categoria_id
+            )
+            return TransacaoRepository.criar(db, nova_transacao)
 
     @staticmethod
-    def listar(db: Session, usuario_logado: Usuario):
+    def listar(
+        db: Session,
+        usuario_logado: Usuario,
+        data_inicio=None,
+        data_fim=None,
+        categoria_id=None,
+        tipo=None,
+        status=None,
+        skip: int = 0,
+        limit: int = 100
+    ):
         """
-        Lista apenas as transações do usuário logado.
+        Lista transações do usuário logado com suporte a busca filtrada e paginação.
         """
-        return TransacaoRepository.listar_por_usuario(db, usuario_logado.id)
+        return TransacaoRepository.listar_por_usuario(
+            db=db,
+            usuario_id=usuario_logado.id,
+            data_inicio=data_inicio,
+            data_fim=data_fim,
+            categoria_id=categoria_id,
+            tipo=tipo,
+            status=status,
+            skip=skip,
+            limit=limit
+        )
+
+    @staticmethod
+    def toggle_status(db: Session, transacao_id: int, usuario_logado: Usuario):
+        """
+        Alterna o status de uma transação entre 'pago' e 'pendente'.
+        """
+        transacao = TransacaoService.buscar_por_id(db, transacao_id, usuario_logado)
+        novo_status = "pendente" if transacao.status == "pago" else "pago"
+        return TransacaoRepository.atualizar(db, transacao, {"status": novo_status})
+
+
 
     @staticmethod
     def buscar_por_id(db: Session, transacao_id: int, usuario_logado: Usuario):

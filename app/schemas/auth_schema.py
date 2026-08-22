@@ -29,3 +29,8 @@ class ResetPasswordRequest(BaseModel):
     email: EmailStr
     pin: str = Field(min_length=6, max_length=6)
     nova_senha: str = Field(min_length=6, max_length=72)
+
+
+# Dados para autenticação via Google OAuth
+class GoogleLoginRequest(BaseModel):
+    credential: str

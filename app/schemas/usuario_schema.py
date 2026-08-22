@@ -40,7 +40,18 @@ class UsuarioResponse(UsuarioBase):
     provedor_auth: str
     email_verificado: bool
     ativo: bool
+    tem_senha: bool = False
     criado_em: datetime
 
     class Config:
         from_attributes = True
+
+
+# Schema usado para definir ou alterar senha
+class DefinirSenhaRequest(BaseModel):
+    senha_atual: Optional[str] = None
+    nova_senha: str = Field(
+        min_length=6,
+        max_length=72,
+        description="Nova senha do usuário. Deve ter no mínimo 6 caracteres!"
+    )

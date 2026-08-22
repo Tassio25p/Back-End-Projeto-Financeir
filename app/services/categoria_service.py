@@ -113,6 +113,7 @@ class CategoriaService:
     def excluir(db: Session, categoria_id: int, usuario_logado: Usuario):
         """
         Exclui uma categoria do usuário logado.
+        Se houver transações vinculadas, tenta reatribuir para 'Outros' ou bloqueia se for a própria categoria padrão.
         """
 
         categoria = CategoriaService.buscar_por_id(
@@ -121,8 +122,47 @@ class CategoriaService:
             usuario_logado
         )
 
+        if categoria.transacoes or categoria.orcamentos:
+            # Se for a categoria "Outros", bloqueia a exclusão pois possui transações vinculadas
+            if categoria.nome.lower() in ["outros", "geral"]:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Não é possível excluir a categoria padrão 'Outros' pois ela possui transações ou orçamentos associados."
+                )
+
+            # Procura ou cria categoria 'Outros' para o usuário
+            categoria_outros = (
+                db.query(Categoria)
+                .filter(
+                    Categoria.usuario_id == usuario_logado.id,
+                    Categoria.nome.ilike("Outros")
+                )
+                .first()
+            )
+
+            if not categoria_outros:
+                categoria_outros = Categoria(
+                    nome="Outros",
+                    tipo=categoria.tipo,
+                    cor="#6B7280",
+                    icone="Tag",
+                    usuario_id=usuario_logado.id
+                )
+                db.add(categoria_outros)
+                db.commit()
+                db.refresh(categoria_outros)
+
+            # Reatribui transações e orçamentos
+            for t in categoria.transacoes:
+                t.categoria_id = categoria_outros.id
+
+            for o in categoria.orcamentos:
+                o.categoria_id = categoria_outros.id
+
+            db.commit()
+
         CategoriaRepository.excluir(db, categoria)
 
         return {
             "mensagem": "Categoria excluída com sucesso."
-        }
+        }

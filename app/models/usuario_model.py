@@ -41,3 +41,7 @@ class Usuario(Base):
     transacoes = relationship("Transacao", back_populates="usuario", cascade="all, delete")
     metas = relationship("MetaFinanceira", back_populates="usuario", cascade="all, delete")
     orcamentos = relationship("Orcamento", back_populates="usuario", cascade="all, delete")
+
+    @property
+    def tem_senha(self) -> bool:
+        return bool(self.senha_hash)

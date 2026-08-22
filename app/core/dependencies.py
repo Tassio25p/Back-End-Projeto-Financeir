@@ -1,4 +1,5 @@
-from fastapi import Depends, HTTPException, status
+from typing import Optional
+from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -8,18 +9,18 @@ from app.repositories.usuario_repository import UsuarioRepository
 from app.models.usuario_model import Usuario
 
 
-# HTTPBearer faz o Swagger pedir apenas o token Bearer.
-# Exemplo de header gerado:
-# Authorization: Bearer eyJhbGciOi...
-bearer_scheme = HTTPBearer()
+# HTTPBearer opcional para compatibilidade e Swagger UI
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: Session = Depends(get_db)
 ) -> Usuario:
     """
-    Retorna o usuário autenticado a partir do token JWT.
+    Retorna o usuário autenticado a partir do cookie HttpOnly 'access_token'
+    ou do header 'Authorization: Bearer <token>'.
     """
 
     erro_credenciais = HTTPException(
@@ -28,8 +29,15 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-    # Aqui pegamos só o token, sem a palavra Bearer
-    token = credentials.credentials
+    # 1. Tenta extrair o token do cookie HttpOnly
+    token = request.cookies.get("access_token")
+
+    # 2. Fallback: se não houver cookie, tenta pegar do Header Authorization Bearer
+    if not token and credentials:
+        token = credentials.credentials
+
+    if not token:
+        raise erro_credenciais
 
     payload = verificar_token(token)
 
@@ -52,6 +60,7 @@ def get_current_user(
         raise erro_credenciais
 
     return usuario
+
 
 
 def get_current_active_user(

@@ -83,13 +83,6 @@ class DashboardRepository:
     def listar_ultimas_transacoes_com_categoria(db: Session, usuario_id: int, limite: int = 5):
         """
         Busca as últimas transações do usuário com os dados da categoria.
-
-        Usamos no Dashboard para mostrar:
-        - descrição
-        - valor
-        - tipo
-        - data
-        - nome da categoria
         """
         return (
             db.query(
@@ -101,6 +94,9 @@ class DashboardRepository:
                 Transacao.metodo_pagamento.label("metodo_pagamento"),
                 Transacao.observacao.label("observacao"),
                 Transacao.categoria_id.label("categoria_id"),
+                Transacao.status.label("status"),
+                Transacao.data_vencimento.label("data_vencimento"),
+                Transacao.is_fixed.label("is_fixed"),
                 Categoria.nome.label("categoria_nome"),
                 Categoria.cor.label("categoria_cor"),
                 Categoria.icone.label("categoria_icone"),
@@ -111,3 +107,33 @@ class DashboardRepository:
             .limit(limite)
             .all()
         )
+
+    @staticmethod
+    def listar_proximos_vencimentos_com_categoria(db: Session, usuario_id: int, limite: int = 5):
+        """
+        Busca as próximas transações pendentes a vencer do usuário com dados da categoria.
+        """
+        return (
+            db.query(
+                Transacao.id.label("id"),
+                Transacao.descricao.label("descricao"),
+                Transacao.valor.label("valor"),
+                Transacao.tipo.label("tipo"),
+                Transacao.data.label("data"),
+                Transacao.data_vencimento.label("data_vencimento"),
+                Transacao.categoria_id.label("categoria_id"),
+                Transacao.status.label("status"),
+                Transacao.is_fixed.label("is_fixed"),
+                Categoria.nome.label("categoria_nome"),
+                Categoria.cor.label("categoria_cor"),
+                Categoria.icone.label("categoria_icone"),
+            )
+            .join(Categoria, Categoria.id == Transacao.categoria_id)
+            .filter(
+                Transacao.usuario_id == usuario_id,
+                Transacao.status == "pendente"
+            )
+            .order_by(Transacao.data_vencimento.asc(), Transacao.id.asc())
+            .limit(limite)
+            .all()
+        )

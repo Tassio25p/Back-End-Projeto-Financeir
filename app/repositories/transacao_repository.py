@@ -23,16 +23,45 @@ class TransacaoRepository:
         return transacao
 
     @staticmethod
-    def listar_por_usuario(db: Session, usuario_id: int):
+    def listar_por_usuario(
+        db: Session,
+        usuario_id: int,
+        data_inicio=None,
+        data_fim=None,
+        categoria_id=None,
+        tipo=None,
+        status=None,
+        skip: int = 0,
+        limit: int = 100
+    ):
         """
-        Lista todas as transações de um usuário específico.
+        Lista transações de um usuário com suporte a paginação e filtros por data, tipo, categoria e status.
         """
+        query = db.query(Transacao).filter(Transacao.usuario_id == usuario_id)
+
+        if data_inicio:
+            query = query.filter(Transacao.data >= data_inicio)
+
+        if data_fim:
+            query = query.filter(Transacao.data <= data_fim)
+
+        if categoria_id:
+            query = query.filter(Transacao.categoria_id == categoria_id)
+
+        if tipo:
+            query = query.filter(Transacao.tipo == tipo)
+
+        if status:
+            query = query.filter(Transacao.status == status)
+
         return (
-            db.query(Transacao)
-            .filter(Transacao.usuario_id == usuario_id)
-            .order_by(Transacao.data.desc())
+            query.order_by(Transacao.data.desc(), Transacao.id.desc())
+            .offset(skip)
+            .limit(limit)
             .all()
         )
+
+
 
     @staticmethod
     def buscar_por_id_e_usuario(db: Session, transacao_id: int, usuario_id: int):

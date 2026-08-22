@@ -35,5 +35,11 @@ class Settings:
     MAIL_FROM = os.getenv("MAIL_FROM")
     MAIL_FROM_NAME = os.getenv("MAIL_FROM_NAME", "Projeto Financeiro")
 
+    # Google OAuth 2.0 Client ID
+    GOOGLE_CLIENT_ID = os.getenv(
+        "GOOGLE_CLIENT_ID",
+        "122505319139-lvkr0ht69ub8il4fefuc9mou7nahe5tm.apps.googleusercontent.com"
+    )
 
-settings = Settings()
+
+settings = Settings()

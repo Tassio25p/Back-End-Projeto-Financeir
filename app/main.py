@@ -1,5 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 
 from app.config import settings
 from app.routes.auth_routes import router as auth_router
@@ -11,26 +14,34 @@ from app.routes.meta_routes import router as meta_router
 from app.routes.orcamento_routes import router as orcamento_router
 
 
+limiter = Limiter(key_func=get_remote_address)
+
 app = FastAPI(
     title="Projeto Financeiro API",
     description="API para controle financeiro pessoal com autenticação, transações, categorias, metas e orçamentos.",
     version="1.0.0"
 )
 
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# Lista de origens permitidas.
-# São os endereços de onde o frontend pode chamar a API.
+
+
+# Lista de origens permitidas explícitas para cookies HttpOnly.
 origins = [
-    settings.FRONTEND_URL,
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
 ]
 
-# Adiciona a URL de produção apenas se ela existir no .env
-if settings.FRONTEND_PROD_URL:
+if settings.FRONTEND_URL and settings.FRONTEND_URL not in origins:
+    origins.append(settings.FRONTEND_URL)
+
+if settings.FRONTEND_PROD_URL and settings.FRONTEND_PROD_URL not in origins:
     origins.append(settings.FRONTEND_PROD_URL)
 
 
 # Middleware de CORS.
-# Ele permite que o React acesse a API pelo navegador.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -39,6 +50,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 
 # Rotas da aplicação

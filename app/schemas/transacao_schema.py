@@ -13,6 +13,14 @@ class TransacaoBase(BaseModel):
     metodo_pagamento: Optional[str] = None
     observacao: Optional[str] = None
     categoria_id: int
+    is_recorrente: Optional[bool] = False
+    is_fixed: Optional[bool] = False
+    is_parcelado: Optional[bool] = False
+    num_parcelas: Optional[int] = None
+    parcela_atual: Optional[int] = None
+    grupo_parcela_id: Optional[str] = None
+    status: Optional[str] = "pago"  # pago ou pendente
+    data_vencimento: Optional[date] = None
 
 
 # Schema para criar transação
@@ -29,6 +37,14 @@ class TransacaoUpdate(BaseModel):
     metodo_pagamento: Optional[str] = None
     observacao: Optional[str] = None
     categoria_id: Optional[int] = None
+    is_recorrente: Optional[bool] = None
+    is_fixed: Optional[bool] = None
+    is_parcelado: Optional[bool] = None
+    num_parcelas: Optional[int] = None
+    parcela_atual: Optional[int] = None
+    grupo_parcela_id: Optional[str] = None
+    status: Optional[str] = None
+    data_vencimento: Optional[date] = None
 
 
 # Schema para devolver transação ao frontend
@@ -38,4 +54,4 @@ class TransacaoResponse(TransacaoBase):
     criado_em: datetime
 
     class Config:
-        from_attributes = True
+        from_attributes = True

@@ -20,9 +20,30 @@ class DashboardTransacaoResponse(BaseModel):
     categoria_nome: Optional[str] = None
     categoria_cor: Optional[str] = None
     categoria_icone: Optional[str] = None
+    status: str = "pago"
+    data_vencimento: Optional[date] = None
+    is_fixed: bool = False
 
     class Config:
         from_attributes = True
+
+
+class ProximoVencimentoResponse(BaseModel):
+    """
+    Representa uma conta pendente a vencer exibida no radar.
+    """
+    id: int
+    descricao: str
+    valor: Decimal
+    tipo: str
+    data: date
+    data_vencimento: date
+    categoria_id: int
+    categoria_nome: Optional[str] = None
+    categoria_cor: Optional[str] = None
+    categoria_icone: Optional[str] = None
+    status: str = "pendente"
+    is_fixed: bool = False
 
 
 class DashboardCategoriaResumo(BaseModel):
@@ -39,12 +60,6 @@ class DashboardCategoriaResumo(BaseModel):
 class DashboardOrcamentoResumo(BaseModel):
     """
     Representa o acompanhamento de um orçamento.
-
-    Compara:
-    - valor limite
-    - gasto atual
-    - valor restante
-    - percentual utilizado
     """
 
     orcamento_id: int
@@ -67,9 +82,18 @@ class DashboardResumoResponse(BaseModel):
     """
 
     saldo: Decimal
+    saldo_atual: Decimal = Decimal("0.00")
     total_receitas: Decimal
     total_despesas: Decimal
+    total_pendente_mes: Decimal = Decimal("0.00")
+    saldo_livre: Decimal = Decimal("0.00")
+    dias_restantes_mes: int = 1
+    saldo_livre_diario: Decimal = Decimal("0.00")
+    var_receitas_porcentagem: Decimal = Decimal("0.00")
+    var_despesas_porcentagem: Decimal = Decimal("0.00")
     quantidade_transacoes: int
     ultimas_transacoes: List[DashboardTransacaoResponse]
+    proximos_vencimentos: List[ProximoVencimentoResponse] = []
     gastos_por_categoria: List[DashboardCategoriaResumo]
     orcamentos: List[DashboardOrcamentoResumo]
+

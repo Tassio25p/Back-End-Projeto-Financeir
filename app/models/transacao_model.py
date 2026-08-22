@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Numeric, Date, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Numeric, Date, DateTime, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -28,8 +28,23 @@ class Transacao(Base):
     # Campo opcional para observações
     observacao = Column(String(255), nullable=True)
 
+    # Transação recorrente (fixa mensal) ou parcelada
+    is_recorrente = Column(Boolean, nullable=False, server_default="false", default=False)
+    is_fixed = Column(Boolean, nullable=False, server_default="false", default=False)
+    is_parcelado = Column(Boolean, nullable=False, server_default="false", default=False)
+    num_parcelas = Column(Integer, nullable=True)
+    parcela_atual = Column(Integer, nullable=True)
+    grupo_parcela_id = Column(String(50), nullable=True)
+
+    # Status: pago ou pendente
+    status = Column(String(20), nullable=False, server_default="pago", default="pago")
+
+    # Data de vencimento da conta/conta fixa
+    data_vencimento = Column(Date, nullable=True)
+
     # Liga a transação ao usuário
     usuario_id = Column(Integer, ForeignKey("usuarios.id"), nullable=False)
+
 
     # Liga a transação a uma categoria
     categoria_id = Column(Integer, ForeignKey("categorias.id"), nullable=False)

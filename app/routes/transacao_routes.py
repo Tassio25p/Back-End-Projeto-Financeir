@@ -1,6 +1,7 @@
-from typing import List
+from datetime import date
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -36,13 +37,42 @@ def criar_transacao(
 
 @router.get("/", response_model=List[TransacaoResponse])
 def listar_transacoes(
+    data_inicio: Optional[date] = Query(None, description="Data inicial do filtro"),
+    data_fim: Optional[date] = Query(None, description="Data final do filtro"),
+    categoria_id: Optional[int] = Query(None, description="Filtrar por ID da categoria"),
+    tipo: Optional[str] = Query(None, description="Filtrar por 'receita' ou 'despesa'"),
+    status: Optional[str] = Query(None, description="Filtrar por 'pago' ou 'pendente'"),
+    skip: int = Query(0, ge=0, description="Registros para ignorar"),
+    limit: int = Query(100, ge=1, le=1000, description="Limite máximo de registros"),
     db: Session = Depends(get_db),
     usuario_logado: Usuario = Depends(get_current_active_user)
 ):
     """
-    Lista todas as transações do usuário logado.
+    Lista transações do usuário logado com filtros e paginação.
     """
-    return TransacaoService.listar(db, usuario_logado)
+    return TransacaoService.listar(
+        db=db,
+        usuario_logado=usuario_logado,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+        categoria_id=categoria_id,
+        tipo=tipo,
+        status=status,
+        skip=skip,
+        limit=limit
+    )
+
+
+@router.patch("/{transacao_id}/toggle-status", response_model=TransacaoResponse)
+def alternar_status_transacao(
+    transacao_id: int,
+    db: Session = Depends(get_db),
+    usuario_logado: Usuario = Depends(get_current_active_user)
+):
+    """
+    Alterna rapidamente o status de uma transação entre 'pago' e 'pendente'.
+    """
+    return TransacaoService.toggle_status(db, transacao_id, usuario_logado)
 
 
 @router.get("/{transacao_id}", response_model=TransacaoResponse)
@@ -86,4 +116,4 @@ def excluir_transacao(
     """
     Exclui uma transação existente.
     """
-    return TransacaoService.excluir(db, transacao_id, usuario_logado)
+    return TransacaoService.excluir(db, transacao_id, usuario_logado)
