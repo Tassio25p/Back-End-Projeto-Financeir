@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_active_user
+from app.core.dependencies import get_current_user, get_current_active_user
 from app.models.usuario_model import Usuario
 from app.schemas.usuario_schema import UsuarioResponse, UsuarioUpdate, DefinirSenhaRequest
 from app.repositories.usuario_repository import UsuarioRepository
@@ -73,4 +73,32 @@ def definir_ou_alterar_senha(
         usuario_logado,
         dados.senha_atual,
         dados.nova_senha
+    )
+
+
+@router.put("/configuracao-inicial", response_model=UsuarioResponse)
+@router.post("/configuracao-inicial", response_model=UsuarioResponse)
+def salvar_configuracao_inicial(
+    dados: UsuarioUpdate,
+    db: Session = Depends(get_db),
+    usuario_atual: Usuario = Depends(get_current_user)
+):
+    """
+    Salva a configuração inicial do usuário (saldo inicial e renda mensal)
+    e marca a configuração inicial como concluída.
+    """
+    dados_atualizados = dados.model_dump(exclude_unset=True)
+
+    if "renda_mensal_planejada" in dados_atualizados:
+        if "renda_mensal" not in dados_atualizados or dados_atualizados["renda_mensal"] is None:
+            dados_atualizados["renda_mensal"] = dados_atualizados.pop("renda_mensal_planejada")
+        else:
+            dados_atualizados.pop("renda_mensal_planejada")
+
+    dados_atualizados["configuracao_inicial_concluida"] = True
+
+    return UsuarioRepository.atualizar(
+        db,
+        usuario_atual,
+        dados_atualizados
     )

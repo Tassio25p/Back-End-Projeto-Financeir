@@ -22,8 +22,8 @@ class Settings:
     ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 60))
 
     # Frontend / CORS
-    FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
-    FRONTEND_PROD_URL = os.getenv("FRONTEND_PROD_URL", "")
+    FRONTEND_URL = os.getenv("FRONTEND_URL", "https://financeirovest.vercel.app")
+    FRONTEND_PROD_URL = os.getenv("FRONTEND_PROD_URL", "https://financeirovest.vercel.app")
 
     # Brevo SMTP
     BREVO_SMTP_SERVER = os.getenv("BREVO_SMTP_SERVER")

@@ -51,18 +51,5 @@ class UsuarioRepository:
 
         db.commit()
         db.refresh(usuario)
-       
+
         return usuario
-    
-@staticmethod
-def atualizar(db: Session, usuario: Usuario, dados: dict):
-    """
-    Atualiza os dados do usuário no banco.
-    """
-    for campo, valor in dados.items():
-        setattr(usuario, campo, valor)
-
-    db.commit()
-    db.refresh(usuario)
-
-    return usuario

@@ -33,8 +33,12 @@ def get_current_user(
     token = request.cookies.get("access_token")
 
     # 2. Fallback: se não houver cookie, tenta pegar do Header Authorization Bearer
-    if not token and credentials:
-        token = credentials.credentials
+    if not token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header.split(" ")[1]
+        elif credentials:
+            token = credentials.credentials
 
     if not token:
         raise erro_credenciais

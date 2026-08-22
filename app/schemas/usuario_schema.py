@@ -27,6 +27,7 @@ class UsuarioUpdate(BaseModel):
     telefone: Optional[str] = None
     foto_url: Optional[str] = None
     renda_mensal: Optional[Decimal] = None
+    renda_mensal_planejada: Optional[Decimal] = None
     saldo_inicial: Optional[Decimal] = None
     configuracao_inicial_concluida: Optional[bool] = None
 # Schema usado para devolver usuário para o frontend
