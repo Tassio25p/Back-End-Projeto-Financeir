@@ -90,18 +90,9 @@ class PasswordRecoveryService:
         return mensagem_padrao
 
     @staticmethod
-    def verificar_pin(db: Session, dados: VerifyPinRequest):
-        """
-        Verifica se o PIN informado está correto.
-
-        Essa rota serve para o frontend validar o PIN antes de mostrar
-        o formulário de nova senha.
-        """
-
-        codigo = CodigoRecuperacaoRepository.buscar_codigo_ativo_por_email(
-            db,
-            dados.email
-        )
+    def _validar_pin_ativo(db: Session, email: str, pin: str) -> CodigoRecuperacaoSenha:
+        """Valida existência, expiração, limite de tentativas e hash do PIN de recuperação."""
+        codigo = CodigoRecuperacaoRepository.buscar_codigo_ativo_por_email(db, email)
 
         if not codigo:
             raise HTTPException(
@@ -125,15 +116,24 @@ class PasswordRecoveryService:
                 detail="Número máximo de tentativas excedido."
             )
 
-        pin_correto = verificar_senha(dados.pin, codigo.codigo_hash)
-
-        if not pin_correto:
+        if not verificar_senha(pin, codigo.codigo_hash):
             CodigoRecuperacaoRepository.incrementar_tentativas(db, codigo)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="PIN inválido."
             )
 
+        return codigo
+
+    @staticmethod
+    def verificar_pin(db: Session, dados: VerifyPinRequest):
+        """
+        Verifica se o PIN informado está correto.
+
+        Essa rota serve para o frontend validar o PIN antes de mostrar
+        o formulário de nova senha.
+        """
+        PasswordRecoveryService._validar_pin_ativo(db, dados.email, dados.pin)
         return {
             "mensagem": "PIN validado com sucesso."
         }
@@ -143,7 +143,6 @@ class PasswordRecoveryService:
         """
         Redefine a senha do usuário usando o PIN enviado por e-mail.
         """
-
         usuario = UsuarioRepository.buscar_por_email(db, dados.email)
 
         if not usuario or not usuario.ativo:
@@ -152,41 +151,7 @@ class PasswordRecoveryService:
                 detail="Não foi possível redefinir a senha."
             )
 
-        codigo = CodigoRecuperacaoRepository.buscar_codigo_ativo_por_email(
-            db,
-            dados.email
-        )
-
-        if not codigo:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="PIN inválido ou expirado."
-            )
-
-        agora = datetime.now(timezone.utc)
-
-        if codigo.expira_em < agora:
-            CodigoRecuperacaoRepository.marcar_como_usado(db, codigo)
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="PIN expirado."
-            )
-
-        if codigo.tentativas >= PasswordRecoveryService.MAX_TENTATIVAS:
-            CodigoRecuperacaoRepository.marcar_como_usado(db, codigo)
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Número máximo de tentativas excedido."
-            )
-
-        pin_correto = verificar_senha(dados.pin, codigo.codigo_hash)
-
-        if not pin_correto:
-            CodigoRecuperacaoRepository.incrementar_tentativas(db, codigo)
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="PIN inválido."
-            )
+        codigo = PasswordRecoveryService._validar_pin_ativo(db, dados.email, dados.pin)
 
         usuario.senha_hash = gerar_hash_senha(dados.nova_senha)
 

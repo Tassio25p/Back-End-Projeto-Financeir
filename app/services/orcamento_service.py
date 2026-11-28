@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 from app.models.orcamento_model import Orcamento
 from app.models.usuario_model import Usuario
 from app.repositories.orcamento_repository import OrcamentoRepository
-from app.repositories.categoria_repository import CategoriaRepository
 from app.schemas.orcamento_schema import OrcamentoCreate, OrcamentoUpdate
+from app.services.categoria_service import CategoriaService
 
 
 class OrcamentoService:
@@ -56,19 +56,7 @@ class OrcamentoService:
         """
         Garante que a categoria existe e pertence ao usuário logado.
         """
-        categoria = CategoriaRepository.buscar_por_id_e_usuario(
-            db,
-            categoria_id,
-            usuario_logado.id
-        )
-
-        if not categoria:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Categoria não encontrada."
-            )
-
-        return categoria
+        return CategoriaService.buscar_por_id(db, categoria_id, usuario_logado)
 
     @staticmethod
     def validar_duplicidade(

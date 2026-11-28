@@ -18,18 +18,19 @@ def get_current_user(
     db: Session = Depends(get_db)
 ) -> Usuario:
     """
-    Retorna o usuário autenticado a partir do header 'Authorization: Bearer <token>'
-    ou do cookie HttpOnly 'access_token'.
+    Retorna o usuário autenticado priorizando o cookie HttpOnly 'access_token',
+    com fallback opcional para o header 'Authorization: Bearer <token>'.
     """
 
-    jwt_token = token
+    jwt_token = request.cookies.get("access_token") if request else None
+
+    if not jwt_token:
+        jwt_token = token
 
     if not jwt_token and request:
         auth_header = request.headers.get("Authorization")
         if auth_header and auth_header.startswith("Bearer "):
             jwt_token = auth_header.split(" ")[1]
-        else:
-            jwt_token = request.cookies.get("access_token")
 
     if not jwt_token:
         raise HTTPException(

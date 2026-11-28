@@ -12,6 +12,7 @@ from app.models import (
     MetaFinanceira,
     Orcamento,
     CodigoRecuperacaoSenha,
+    EventoGamificacao,
 )
 from app.config import settings
 

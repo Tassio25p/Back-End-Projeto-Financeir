@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
-from slowapi import Limiter
-from slowapi.util import get_remote_address
 
+from app.core.cookies import definir_cookie_sessao, remover_cookie_sessao
+from app.core.limiter import limiter
 from app.database import get_db
 from app.schemas.usuario_schema import UsuarioCreate, UsuarioResponse
 from app.schemas.auth_schema import (
@@ -16,8 +16,6 @@ from app.schemas.auth_schema import (
 from app.services.auth_service import AuthService
 from app.services.password_recovery_service import PasswordRecoveryService
 
-
-limiter = Limiter(key_func=get_remote_address)
 
 router = APIRouter(
     prefix="/auth",
@@ -51,18 +49,7 @@ def login_usuario(
     Grava o token JWT em um cookie HttpOnly seguro (SameSite=Lax; Secure).
     """
     resultado = AuthService.login(db, dados)
-    token = resultado["access_token"]
-
-    response.set_cookie(
-        key="access_token",
-        value=token,
-        httponly=True,
-        samesite="lax",
-        secure=True,
-        max_age=60 * 60 * 24 * 7,  # 7 dias
-        path="/"
-    )
-
+    definir_cookie_sessao(response, resultado["access_token"])
     return resultado
 
 
@@ -79,18 +66,7 @@ def login_com_google(
     Grava o token JWT em um cookie HttpOnly seguro (SameSite=Lax; Secure).
     """
     resultado = AuthService.login_com_google(db, dados.credential)
-    token = resultado["access_token"]
-
-    response.set_cookie(
-        key="access_token",
-        value=token,
-        httponly=True,
-        samesite="lax",
-        secure=True,
-        max_age=60 * 60 * 24 * 7,  # 7 dias
-        path="/"
-    )
-
+    definir_cookie_sessao(response, resultado["access_token"])
     return resultado
 
 
@@ -99,12 +75,7 @@ def logout_usuario(response: Response):
     """
     Encerra a sessão removendo o cookie HttpOnly access_token.
     """
-    response.delete_cookie(
-        key="access_token",
-        path="/",
-        samesite="lax",
-        secure=True
-    )
+    remover_cookie_sessao(response)
     return {"mensagem": "Logout realizado com sucesso."}
 
 
@@ -147,4 +118,4 @@ def redefinir_senha(
     """
     Redefine a senha usando o PIN recebido por e-mail.
     """
-    return PasswordRecoveryService.redefinir_senha(db, dados)
+    return PasswordRecoveryService.redefinir_senha(db, dados)

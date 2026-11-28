@@ -1,7 +1,10 @@
+import logging
 import smtplib
 from email.message import EmailMessage
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class EmailService:
@@ -47,7 +50,8 @@ class EmailService:
                 servidor.send_message(mensagem)
 
         except Exception as erro:
-            raise Exception(f"Erro ao enviar e-mail: {str(erro)}")
+            logger.exception("Falha ao enviar e-mail via SMTP para %s", destinatario)
+            raise Exception(f"Erro ao enviar e-mail: {str(erro)}") from erro
 
     @staticmethod
     def enviar_pin_recuperacao(destinatario: str, pin: str):

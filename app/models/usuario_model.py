@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime , Numeric
+from sqlalchemy import Column, Integer, String, Boolean, Date, DateTime, Numeric
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -32,6 +32,13 @@ class Usuario(Base):
     email_verificado = Column(Boolean, default=False)
     ativo = Column(Boolean, default=True)
 
+    # Gamificação Radar Vivo
+    xp_total = Column(Integer, nullable=False, default=0)
+    nivel = Column(Integer, nullable=False, default=1)
+    sequencia_atual = Column(Integer, nullable=False, default=0)
+    melhor_sequencia = Column(Integer, nullable=False, default=0)
+    ultimo_checkin_data = Column(Date, nullable=True)
+
     # Datas de criação e atualização
     criado_em = Column(DateTime(timezone=True), server_default=func.now())
     atualizado_em = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -41,6 +48,11 @@ class Usuario(Base):
     transacoes = relationship("Transacao", back_populates="usuario", cascade="all, delete")
     metas = relationship("MetaFinanceira", back_populates="usuario", cascade="all, delete")
     orcamentos = relationship("Orcamento", back_populates="usuario", cascade="all, delete")
+    eventos_gamificacao = relationship(
+        "EventoGamificacao",
+        back_populates="usuario",
+        cascade="all, delete",
+    )
 
     @property
     def tem_senha(self) -> bool:

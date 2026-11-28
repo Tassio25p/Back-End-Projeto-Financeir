@@ -15,15 +15,42 @@ class Settings:
 
     # Banco de dados
     DATABASE_URL = os.getenv("DATABASE_URL")
+    if not DATABASE_URL or not DATABASE_URL.strip():
+        raise RuntimeError(
+            "A variável de ambiente DATABASE_URL é obrigatória e não foi definida."
+        )
+
+    # Ambiente e Cookies
+    ENVIRONMENT = os.getenv("ENVIRONMENT", "production").strip().lower()
+    IS_DEVELOPMENT = ENVIRONMENT in ("development", "dev", "local")
+    IS_PRODUCTION = not IS_DEVELOPMENT
+    _cookie_secure_env = os.getenv("COOKIE_SECURE")
+    if _cookie_secure_env is not None:
+        COOKIE_SECURE = _cookie_secure_env.strip().lower() in ("1", "true", "yes", "on")
+    else:
+        COOKIE_SECURE = IS_PRODUCTION
 
     # Segurança / JWT
-    SECRET_KEY = os.getenv("SECRET_KEY", "chave_temporaria_de_desenvolvimento")
+    SECRET_KEY = os.getenv("SECRET_KEY")
+    if not SECRET_KEY or not SECRET_KEY.strip():
+        raise RuntimeError(
+            "A variável de ambiente SECRET_KEY é obrigatória e não foi definida."
+        )
+
     ALGORITHM = os.getenv("ALGORITHM", "HS256")
-    ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 60))
+    ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 10080))
+    COOKIE_MAX_AGE = ACCESS_TOKEN_EXPIRE_MINUTES * 60
 
     # Frontend / CORS
-    FRONTEND_URL = os.getenv("FRONTEND_URL", "https://financeirovest.vercel.app")
-    FRONTEND_PROD_URL = os.getenv("FRONTEND_PROD_URL", "https://financeirovest.vercel.app")
+    _raw_allowed_origins = os.getenv("ALLOWED_ORIGINS", "")
+    ALLOWED_ORIGINS = [
+        origin.strip().rstrip("/")
+        for origin in _raw_allowed_origins.split(",")
+        if origin.strip()
+    ] or [
+        "http://localhost:5173",
+        "https://financeirovest.vercel.app",
+    ]
 
     # Brevo SMTP
     BREVO_SMTP_SERVER = os.getenv("BREVO_SMTP_SERVER")
@@ -42,4 +69,4 @@ class Settings:
     )
 
 
-settings = Settings()
+settings = Settings()

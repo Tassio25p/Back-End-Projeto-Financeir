@@ -1,7 +1,8 @@
-from pydantic import BaseModel, EmailStr,Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from datetime import datetime
 from typing import Optional
 from decimal import Decimal
+from urllib.parse import urlparse
 
 # Schema base com campos comuns do usuário
 class UsuarioBase(BaseModel):
@@ -29,7 +30,19 @@ class UsuarioUpdate(BaseModel):
     renda_mensal: Optional[Decimal] = None
     renda_mensal_planejada: Optional[Decimal] = None
     saldo_inicial: Optional[Decimal] = None
-    configuracao_inicial_concluida: Optional[bool] = None
+
+    @field_validator("foto_url")
+    @classmethod
+    def validar_foto_url(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        valor = v.strip()
+        if not valor:
+            return None
+        parsed = urlparse(valor)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("foto_url deve ser uma URL válida iniciando com http:// ou https://.")
+        return valor
 # Schema usado para devolver usuário para o frontend
 # Não retornamos senha_hash por segurança
 class UsuarioResponse(UsuarioBase):
@@ -55,4 +68,4 @@ class DefinirSenhaRequest(BaseModel):
         min_length=6,
         max_length=72,
         description="Nova senha do usuário. Deve ter no mínimo 6 caracteres!"
-    )
+    )
