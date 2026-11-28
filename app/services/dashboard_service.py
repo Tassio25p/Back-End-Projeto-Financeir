@@ -6,6 +6,11 @@ from sqlalchemy.orm import Session
 from app.models.usuario_model import Usuario
 from app.repositories.dashboard_repository import DashboardRepository
 
+MESES_ABREV_PT = (
+    "", "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+    "Jul", "Ago", "Set", "Out", "Nov", "Dez",
+)
+
 
 class DashboardService:
     """
@@ -183,5 +188,92 @@ class DashboardService:
             "proximos_vencimentos": proximos_vencimentos,
             "gastos_por_categoria": DashboardService._agrupar_gastos_por_categoria(despesas_com_categoria),
             "orcamentos": DashboardService._calcular_resumo_orcamentos(orcamentos_do_usuario, transacoes),
+        }
+
+    @staticmethod
+    def projecao(db: Session, usuario_logado: Usuario, quantidade_meses: int = 6) -> dict:
+        """
+        Projeta o fluxo de caixa para os próximos N meses a partir do próximo mês,
+        acumulando progressivamente a partir do saldo_atual (já liquidado).
+        """
+        transacoes = DashboardRepository.listar_transacoes_do_usuario(db, usuario_logado.id)
+        hoje = date.today()
+        totais = DashboardService._calcular_totais_e_variacoes(transacoes, hoje)
+
+        saldo_inicial = usuario_logado.saldo_inicial or Decimal("0.00")
+        saldo_atual = saldo_inicial + totais["receitas_pagas"] - totais["despesas_pagas"]
+
+        # Agrupa receitas/despesas (pagas + pendentes) por competência (ano, mês) para consulta O(1).
+        agrupado_mensal: dict[tuple[int, int], dict[str, Decimal]] = {}
+        for transacao in transacoes:
+            chave = (transacao.data.year, transacao.data.month)
+            if chave not in agrupado_mensal:
+                agrupado_mensal[chave] = {
+                    "receitas": Decimal("0.00"),
+                    "despesas": Decimal("0.00"),
+                    "recorrentes": Decimal("0.00"),
+                    "parceladas": Decimal("0.00"),
+                }
+
+            bucket = agrupado_mensal[chave]
+            if transacao.tipo == "receita":
+                bucket["receitas"] += transacao.valor
+            elif transacao.tipo == "despesa":
+                bucket["despesas"] += transacao.valor
+                if getattr(transacao, "is_recorrente", False) or getattr(transacao, "is_fixed", False):
+                    bucket["recorrentes"] += transacao.valor
+                if getattr(transacao, "is_parcelado", False):
+                    bucket["parceladas"] += transacao.valor
+
+        meses_projetados = []
+        saldo_acumulado = saldo_atual
+        meses_negativos = 0
+        total_receitas_projecao = Decimal("0.00")
+        total_despesas_projecao = Decimal("0.00")
+
+        for deslocamento in range(1, quantidade_meses + 1):
+            mes_total = hoje.month - 1 + deslocamento
+            ano_proj = hoje.year + mes_total // 12
+            mes_proj = mes_total % 12 + 1
+            rotulo = f"{MESES_ABREV_PT[mes_proj]}/{str(ano_proj)[-2:]}"
+
+            bucket = agrupado_mensal.get((ano_proj, mes_proj), {})
+            receitas_previstas = bucket.get("receitas", Decimal("0.00"))
+            despesas_previstas = bucket.get("despesas", Decimal("0.00"))
+            despesas_recorrentes = bucket.get("recorrentes", Decimal("0.00"))
+            despesas_parceladas = bucket.get("parceladas", Decimal("0.00"))
+
+            saldo_mes = receitas_previstas - despesas_previstas
+            saldo_acumulado += saldo_mes
+
+            if saldo_acumulado < Decimal("0.00"):
+                meses_negativos += 1
+
+            total_receitas_projecao += receitas_previstas
+            total_despesas_projecao += despesas_previstas
+
+            meses_projetados.append({
+                "mes": mes_proj,
+                "ano": ano_proj,
+                "rotulo": rotulo,
+                "receitas_previstas": receitas_previstas,
+                "despesas_previstas": despesas_previstas,
+                "despesas_recorrentes": despesas_recorrentes,
+                "despesas_parceladas": despesas_parceladas,
+                "saldo_mes": saldo_mes,
+                "saldo_acumulado_projetado": saldo_acumulado,
+            })
+
+        comprometimento_medio_mensal = (
+            round(float((total_despesas_projecao / total_receitas_projecao) * 100), 2)
+            if total_receitas_projecao > Decimal("0.00")
+            else 0.0
+        )
+
+        return {
+            "saldo_atual": saldo_atual,
+            "meses": meses_projetados,
+            "meses_negativos": meses_negativos,
+            "comprometimento_medio_mensal": comprometimento_medio_mensal,
         }
 

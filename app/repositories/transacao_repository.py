@@ -1,3 +1,5 @@
+from datetime import date
+
 from sqlalchemy.orm import Session
 
 from app.models.transacao_model import Transacao
@@ -99,3 +101,52 @@ class TransacaoRepository:
         db.commit()
 
         return None
+
+    @staticmethod
+    def listar_grupo_por_escopo(
+        db: Session,
+        usuario_id: int,
+        grupo_parcela_id: str,
+        data_referencia: date,
+        escopo: str,
+    ) -> list[Transacao]:
+        """Lista transações do mesmo grupo respeitando o escopo ('esta_e_proximas' ou 'todas')."""
+        query = db.query(Transacao).filter(
+            Transacao.usuario_id == usuario_id,
+            Transacao.grupo_parcela_id == grupo_parcela_id,
+        )
+
+        if escopo == "esta_e_proximas":
+            query = query.filter(Transacao.data >= data_referencia)
+
+        return query.order_by(Transacao.data.asc(), Transacao.id.asc()).all()
+
+    @staticmethod
+    def atualizar_em_lote(
+        db: Session,
+        transacao_principal: Transacao,
+        transacoes_grupo: list[Transacao],
+        dados_principal: dict,
+        dados_lote: dict,
+    ) -> Transacao:
+        """Atualiza transação alvo e propaga apenas campos comuns para as demais do grupo."""
+        for campo, valor in dados_principal.items():
+            setattr(transacao_principal, campo, valor)
+
+        for item in transacoes_grupo:
+            if item.id == transacao_principal.id:
+                continue
+            for campo, valor in dados_lote.items():
+                setattr(item, campo, valor)
+
+        db.commit()
+        db.refresh(transacao_principal)
+        return transacao_principal
+
+    @staticmethod
+    def excluir_em_lote(db: Session, transacoes: list[Transacao]) -> int:
+        """Exclui uma lista de transações em uma única transação de banco."""
+        for transacao in transacoes:
+            db.delete(transacao)
+        db.commit()
+        return len(transacoes)

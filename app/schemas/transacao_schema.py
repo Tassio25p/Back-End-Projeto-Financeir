@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
@@ -25,7 +25,7 @@ class TransacaoBase(BaseModel):
 
 # Schema para criar transação
 class TransacaoCreate(TransacaoBase):
-    pass
+    meses_recorrencia: Optional[int] = Field(default=12, ge=2, le=24)
 
 
 # Schema para atualizar transação

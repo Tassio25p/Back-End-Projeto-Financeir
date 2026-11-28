@@ -1,3 +1,4 @@
+from decimal import Decimal
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -5,6 +6,7 @@ from app.models.meta_model import MetaFinanceira
 from app.models.usuario_model import Usuario
 from app.repositories.meta_repository import MetaRepository
 from app.schemas.meta_schema import MetaCreate, MetaUpdate
+from app.services.gamificacao_service import GamificacaoService, XP_APORTE_META
 
 
 class MetaService:
@@ -125,12 +127,26 @@ class MetaService:
         if "status" in dados_atualizados:
             MetaService.validar_status(dados_atualizados["status"])
 
+        valor_anterior = Decimal(str(meta.valor_atual or 0))
         valor_alvo = dados_atualizados.get("valor_alvo", meta.valor_alvo)
         valor_atual = dados_atualizados.get("valor_atual", meta.valor_atual)
 
         MetaService.validar_valores(valor_alvo, valor_atual)
 
-        return MetaRepository.atualizar(db, meta, dados_atualizados)
+        meta_atualizada = MetaRepository.atualizar(db, meta, dados_atualizados)
+
+        if Decimal(str(meta_atualizada.valor_atual or 0)) > valor_anterior:
+            hoje = GamificacaoService.hoje_brasil()
+            GamificacaoService.tentar_registrar_evento(
+                db=db,
+                usuario=usuario_logado,
+                tipo_evento="aporte_meta",
+                chave_unica=f"aporte_meta:{meta_atualizada.id}:{hoje.isoformat()}",
+                xp_ganho=XP_APORTE_META,
+                descricao=f"Aporte registrado na meta '{meta_atualizada.titulo}'",
+            )
+
+        return meta_atualizada
 
     @staticmethod
     def excluir(db: Session, meta_id: int, usuario_logado: Usuario):

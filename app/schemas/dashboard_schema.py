@@ -37,7 +37,7 @@ class ProximoVencimentoResponse(BaseModel):
     valor: Decimal
     tipo: str
     data: date
-    data_vencimento: date
+    data_vencimento: Optional[date] = None
     categoria_id: int
     categoria_nome: Optional[str] = None
     categoria_cor: Optional[str] = None
@@ -96,4 +96,27 @@ class DashboardResumoResponse(BaseModel):
     proximos_vencimentos: List[ProximoVencimentoResponse] = []
     gastos_por_categoria: List[DashboardCategoriaResumo]
     orcamentos: List[DashboardOrcamentoResumo]
+
+
+class ProjecaoMesResponse(BaseModel):
+    """Representa um mês projetado no fluxo de caixa futuro."""
+
+    mes: int
+    ano: int
+    rotulo: str
+    receitas_previstas: Decimal
+    despesas_previstas: Decimal
+    despesas_recorrentes: Decimal
+    despesas_parceladas: Decimal
+    saldo_mes: Decimal
+    saldo_acumulado_projetado: Decimal
+
+
+class ProjecaoFluxoResponse(BaseModel):
+    """Resposta da projeção de fluxo de caixa para os próximos meses."""
+
+    saldo_atual: Decimal
+    meses: List[ProjecaoMesResponse]
+    meses_negativos: int
+    comprometimento_medio_mensal: float
 

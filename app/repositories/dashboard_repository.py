@@ -1,3 +1,4 @@
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.transacao_model import Transacao
@@ -133,7 +134,10 @@ class DashboardRepository:
                 Transacao.usuario_id == usuario_id,
                 Transacao.status == "pendente"
             )
-            .order_by(Transacao.data_vencimento.asc(), Transacao.id.asc())
+            .order_by(
+                func.coalesce(Transacao.data_vencimento, Transacao.data).asc(),
+                Transacao.id.asc(),
+            )
             .limit(limite)
             .all()
         )

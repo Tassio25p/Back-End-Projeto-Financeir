@@ -14,6 +14,7 @@ from app.routes.transacao_routes import router as transacao_router
 from app.routes.dashboard_routes import router as dashboard_router
 from app.routes.meta_routes import router as meta_router
 from app.routes.orcamento_routes import router as orcamento_router
+from app.routes.gamificacao_routes import router as gamificacao_router
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,7 @@ app.include_router(transacao_router)
 app.include_router(dashboard_router)
 app.include_router(meta_router)
 app.include_router(orcamento_router)
+app.include_router(gamificacao_router)
 
 
 @app.get("/", tags=["Status"])

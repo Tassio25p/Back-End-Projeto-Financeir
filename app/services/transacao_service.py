@@ -8,6 +8,7 @@ from app.models.transacao_model import Transacao
 from app.models.usuario_model import Usuario
 from app.repositories.transacao_repository import TransacaoRepository
 from app.schemas.transacao_schema import TransacaoCreate, TransacaoUpdate
+from app.services.gamificacao_service import GamificacaoService, XP_CONTA_EM_DIA
 from app.services.categoria_service import CategoriaService
 
 
@@ -20,6 +21,14 @@ class TransacaoService:
     """
 
     TIPOS_VALIDOS = ["receita", "despesa"]
+    CAMPOS_ATUALIZACAO_LOTE = {
+        "descricao",
+        "valor",
+        "categoria_id",
+        "metodo_pagamento",
+        "observacao",
+        "is_fixed",
+    }
 
     @staticmethod
     def validar_tipo(tipo: str):
@@ -77,16 +86,13 @@ class TransacaoService:
             grupo_id = f"group_{uuid.uuid4().hex[:12]}"
             num_parcelas = dados.num_parcelas
             valor_parcela = round(dados.valor / num_parcelas, 2)
-            primeira_transacao = None
 
-            for indice_parcela in range(num_parcelas):
-                data_parcela = TransacaoService._calcular_data_parcela(dados.data, indice_parcela)
-
-                parcela = Transacao(
+            parcelas = [
+                Transacao(
                     descricao=f"{dados.descricao} ({indice_parcela + 1}/{num_parcelas})",
                     valor=valor_parcela,
                     tipo=dados.tipo,
-                    data=data_parcela,
+                    data=TransacaoService._calcular_data_parcela(dados.data, indice_parcela),
                     metodo_pagamento=dados.metodo_pagamento,
                     observacao=dados.observacao,
                     is_recorrente=False,
@@ -96,17 +102,50 @@ class TransacaoService:
                     parcela_atual=indice_parcela + 1,
                     grupo_parcela_id=grupo_id,
                     status=status_transacao,
-                    data_vencimento=data_parcela,
+                    data_vencimento=TransacaoService._calcular_data_parcela(dados.data, indice_parcela),
                     usuario_id=usuario_logado.id,
                     categoria_id=dados.categoria_id
                 )
-                if indice_parcela == 0:
-                    primeira_transacao = TransacaoRepository.criar(db, parcela)
-                else:
-                    db.add(parcela)
+                for indice_parcela in range(num_parcelas)
+            ]
 
+            db.add_all(parcelas)
             db.commit()
-            return primeira_transacao
+            db.refresh(parcelas[0])
+            return parcelas[0]
+
+        if dados.is_recorrente and not dados.is_parcelado:
+            quantidade_meses = dados.meses_recorrencia or 12
+            grupo_id = f"rec_{uuid.uuid4().hex[:12]}"
+
+            ocorrencias = []
+            for indice_mes in range(quantidade_meses):
+                data_ocorrencia = TransacaoService._calcular_data_parcela(dados.data, indice_mes)
+                ocorrencias.append(
+                    Transacao(
+                        descricao=dados.descricao,
+                        valor=dados.valor,
+                        tipo=dados.tipo,
+                        data=data_ocorrencia,
+                        metodo_pagamento=dados.metodo_pagamento,
+                        observacao=dados.observacao,
+                        is_recorrente=True,
+                        is_fixed=eh_fixa,
+                        is_parcelado=False,
+                        num_parcelas=None,
+                        parcela_atual=None,
+                        grupo_parcela_id=grupo_id,
+                        status=status_transacao if indice_mes == 0 else "pendente",
+                        data_vencimento=data_vencimento if indice_mes == 0 else data_ocorrencia,
+                        usuario_id=usuario_logado.id,
+                        categoria_id=dados.categoria_id
+                    )
+                )
+
+            db.add_all(ocorrencias)
+            db.commit()
+            db.refresh(ocorrencias[0])
+            return ocorrencias[0]
 
         nova_transacao = Transacao(
             descricao=dados.descricao,
@@ -156,13 +195,40 @@ class TransacaoService:
         )
 
     @staticmethod
+    def _conceder_xp_se_conta_em_dia(
+        db: Session,
+        usuario_logado: Usuario,
+        transacao,
+        status_anterior: str,
+    ) -> None:
+        """Concede +25 XP somente quando uma despesa sai de 'pendente' para 'pago' até o vencimento."""
+        if (
+            status_anterior == "pendente"
+            and transacao.status == "pago"
+            and transacao.tipo == "despesa"
+        ):
+            data_referencia = transacao.data_vencimento or transacao.data
+            if data_referencia >= GamificacaoService.hoje_brasil():
+                GamificacaoService.tentar_registrar_evento(
+                    db=db,
+                    usuario=usuario_logado,
+                    tipo_evento="conta_em_dia",
+                    chave_unica=f"conta_em_dia:{transacao.id}",
+                    xp_ganho=XP_CONTA_EM_DIA,
+                    descricao=f"Conta '{transacao.descricao}' quitada no prazo",
+                )
+
+    @staticmethod
     def toggle_status(db: Session, transacao_id: int, usuario_logado: Usuario):
         """
         Alterna o status de uma transação entre 'pago' e 'pendente'.
         """
         transacao = TransacaoService.buscar_por_id(db, transacao_id, usuario_logado)
-        novo_status = "pendente" if transacao.status == "pago" else "pago"
-        return TransacaoRepository.atualizar(db, transacao, {"status": novo_status})
+        status_anterior = transacao.status
+        novo_status = "pendente" if status_anterior == "pago" else "pago"
+        atualizada = TransacaoRepository.atualizar(db, transacao, {"status": novo_status})
+        TransacaoService._conceder_xp_se_conta_em_dia(db, usuario_logado, atualizada, status_anterior)
+        return atualizada
 
 
 
@@ -190,10 +256,11 @@ class TransacaoService:
         db: Session,
         transacao_id: int,
         dados: TransacaoUpdate,
-        usuario_logado: Usuario
+        usuario_logado: Usuario,
+        escopo: str = "apenas_esta",
     ):
         """
-        Atualiza uma transação do usuário logado.
+        Atualiza uma transação do usuário logado, com suporte a edição em lote por escopo.
         """
         transacao = TransacaoService.buscar_por_id(
             db,
@@ -216,16 +283,48 @@ class TransacaoService:
                 usuario_logado
             )
 
-        return TransacaoRepository.atualizar(
+        if escopo == "apenas_esta" or not transacao.grupo_parcela_id:
+            status_anterior = transacao.status
+            atualizada = TransacaoRepository.atualizar(
+                db,
+                transacao,
+                dados_atualizados
+            )
+            TransacaoService._conceder_xp_se_conta_em_dia(
+                db, usuario_logado, atualizada, status_anterior
+            )
+            return atualizada
+
+        transacoes_grupo = TransacaoRepository.listar_grupo_por_escopo(
+            db,
+            usuario_logado.id,
+            transacao.grupo_parcela_id,
+            transacao.data,
+            escopo,
+        )
+        # Propaga apenas atributos comuns para não sobrescrever data ou status individual das outras ocorrências.
+        dados_lote = {
+            campo: valor
+            for campo, valor in dados_atualizados.items()
+            if campo in TransacaoService.CAMPOS_ATUALIZACAO_LOTE
+        }
+        return TransacaoRepository.atualizar_em_lote(
             db,
             transacao,
-            dados_atualizados
+            transacoes_grupo,
+            dados_atualizados,
+            dados_lote,
         )
 
     @staticmethod
-    def excluir(db: Session, transacao_id: int, usuario_logado: Usuario):
+    def excluir(
+        db: Session,
+        transacao_id: int,
+        usuario_logado: Usuario,
+        escopo: str = "apenas_esta",
+    ):
         """
-        Exclui uma transação do usuário logado.
+        Exclui uma transação do usuário logado, com suporte a exclusão em lote por escopo.
         """
         transacao = TransacaoService.buscar_por_id(
             db,
@@ -233,8 +332,21 @@ class TransacaoService:
             usuario_logado
         )
 
-        TransacaoRepository.excluir(db, transacao)
+        if escopo == "apenas_esta" or not transacao.grupo_parcela_id:
+            TransacaoRepository.excluir(db, transacao)
+            return {
+                "mensagem": "Transação excluída com sucesso."
+            }
 
+        transacoes_grupo = TransacaoRepository.listar_grupo_por_escopo(
+            db,
+            usuario_logado.id,
+            transacao.grupo_parcela_id,
+            transacao.data,
+            escopo,
+        )
+        excluidas = TransacaoRepository.excluir_em_lote(db, transacoes_grupo)
         return {
-            "mensagem": "Transação excluída com sucesso."
+            "mensagem": "Transação excluída com sucesso.",
+            "excluidas": excluidas,
         }
