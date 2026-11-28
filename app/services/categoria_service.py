@@ -17,11 +17,7 @@ class CategoriaService:
 
     TIPOS_VALIDOS = ["receita", "despesa"]
 
-    #@staticmethod  para utilizar em metodos estáticos, ou seja, sem a necessidade de criar uma instância da classe para usar o método. como se fosse funções 
-    # Isso é útil para organizar o código e deixar claro que esses métodos não dependem do estado da classe.
-    
     @staticmethod
-
     def validar_tipo(tipo: str):
         """
         Valida se o tipo da categoria é permitido.
@@ -110,6 +106,36 @@ class CategoriaService:
         )
 
     @staticmethod
+    def _obter_ou_criar_categoria_outros(
+        db: Session,
+        usuario_id: int,
+        tipo_padrao: str,
+    ) -> Categoria:
+        """Retorna a categoria 'Outros' do usuário ou cria uma nova para preservar vínculos."""
+        categoria_outros = (
+            db.query(Categoria)
+            .filter(
+                Categoria.usuario_id == usuario_id,
+                Categoria.nome.ilike("Outros")
+            )
+            .first()
+        )
+        if categoria_outros:
+            return categoria_outros
+
+        categoria_outros = Categoria(
+            nome="Outros",
+            tipo=tipo_padrao,
+            cor="#6B7280",
+            icone="Tag",
+            usuario_id=usuario_id
+        )
+        db.add(categoria_outros)
+        db.commit()
+        db.refresh(categoria_outros)
+        return categoria_outros
+
+    @staticmethod
     def excluir(db: Session, categoria_id: int, usuario_logado: Usuario):
         """
         Exclui uma categoria do usuário logado.
@@ -123,41 +149,23 @@ class CategoriaService:
         )
 
         if categoria.transacoes or categoria.orcamentos:
-            # Se for a categoria "Outros", bloqueia a exclusão pois possui transações vinculadas
             if categoria.nome.lower() in ["outros", "geral"]:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Não é possível excluir a categoria padrão 'Outros' pois ela possui transações ou orçamentos associados."
                 )
 
-            # Procura ou cria categoria 'Outros' para o usuário
-            categoria_outros = (
-                db.query(Categoria)
-                .filter(
-                    Categoria.usuario_id == usuario_logado.id,
-                    Categoria.nome.ilike("Outros")
-                )
-                .first()
+            categoria_outros = CategoriaService._obter_ou_criar_categoria_outros(
+                db,
+                usuario_logado.id,
+                categoria.tipo,
             )
 
-            if not categoria_outros:
-                categoria_outros = Categoria(
-                    nome="Outros",
-                    tipo=categoria.tipo,
-                    cor="#6B7280",
-                    icone="Tag",
-                    usuario_id=usuario_logado.id
-                )
-                db.add(categoria_outros)
-                db.commit()
-                db.refresh(categoria_outros)
+            for transacao in categoria.transacoes:
+                transacao.categoria_id = categoria_outros.id
 
-            # Reatribui transações e orçamentos
-            for t in categoria.transacoes:
-                t.categoria_id = categoria_outros.id
-
-            for o in categoria.orcamentos:
-                o.categoria_id = categoria_outros.id
+            for orcamento in categoria.orcamentos:
+                orcamento.categoria_id = categoria_outros.id
 
             db.commit()
 

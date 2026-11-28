@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 from app.models.transacao_model import Transacao
 from app.models.usuario_model import Usuario
 from app.repositories.transacao_repository import TransacaoRepository
-from app.repositories.categoria_repository import CategoriaRepository
 from app.schemas.transacao_schema import TransacaoCreate, TransacaoUpdate
+from app.services.categoria_service import CategoriaService
 
 
 class TransacaoService:
@@ -48,19 +48,16 @@ class TransacaoService:
         """
         Garante que a categoria existe e pertence ao usuário logado.
         """
-        categoria = CategoriaRepository.buscar_por_id_e_usuario(
-            db,
-            categoria_id,
-            usuario_logado.id
-        )
+        return CategoriaService.buscar_por_id(db, categoria_id, usuario_logado)
 
-        if not categoria:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Categoria não encontrada."
-            )
-
-        return categoria
+    @staticmethod
+    def _calcular_data_parcela(data_inicial: date, deslocamento_meses: int) -> date:
+        """Calcula a data da parcela somando meses e limitando o dia ao último dia válido do mês."""
+        mes_total = data_inicial.month - 1 + deslocamento_meses
+        ano_parcela = data_inicial.year + mes_total // 12
+        mes_parcela = mes_total % 12 + 1
+        dia_parcela = min(data_inicial.day, calendar.monthrange(ano_parcela, mes_parcela)[1])
+        return date(ano_parcela, mes_parcela, dia_parcela)
 
     @staticmethod
     def criar(db: Session, dados: TransacaoCreate, usuario_logado: Usuario):
@@ -72,70 +69,64 @@ class TransacaoService:
         TransacaoService.validar_valor(dados.valor)
         TransacaoService.validar_categoria(db, dados.categoria_id, usuario_logado)
 
-        status_val = dados.status or "pago"
-        data_venc = dados.data_vencimento or dados.data
-        is_fixed_val = dados.is_fixed or False
+        status_transacao = dados.status or "pago"
+        data_vencimento = dados.data_vencimento or dados.data
+        eh_fixa = dados.is_fixed or False
 
         if dados.is_parcelado and dados.num_parcelas and dados.num_parcelas > 1:
             grupo_id = f"group_{uuid.uuid4().hex[:12]}"
             num_parcelas = dados.num_parcelas
             valor_parcela = round(dados.valor / num_parcelas, 2)
-
             primeira_transacao = None
 
-            for i in range(num_parcelas):
-                # Soma i meses à data inicial
-                m = dados.data.month - 1 + i
-                y = dados.data.year + m // 12
-                m = m % 12 + 1
-                d = min(dados.data.day, calendar.monthrange(y, m)[1])
-                data_parcela = date(y, m, d)
+            for indice_parcela in range(num_parcelas):
+                data_parcela = TransacaoService._calcular_data_parcela(dados.data, indice_parcela)
 
-                t = Transacao(
-                    descricao=f"{dados.descricao} ({i + 1}/{num_parcelas})",
+                parcela = Transacao(
+                    descricao=f"{dados.descricao} ({indice_parcela + 1}/{num_parcelas})",
                     valor=valor_parcela,
                     tipo=dados.tipo,
                     data=data_parcela,
                     metodo_pagamento=dados.metodo_pagamento,
                     observacao=dados.observacao,
                     is_recorrente=False,
-                    is_fixed=is_fixed_val,
+                    is_fixed=eh_fixa,
                     is_parcelado=True,
                     num_parcelas=num_parcelas,
-                    parcela_atual=i + 1,
+                    parcela_atual=indice_parcela + 1,
                     grupo_parcela_id=grupo_id,
-                    status=status_val,
+                    status=status_transacao,
                     data_vencimento=data_parcela,
                     usuario_id=usuario_logado.id,
                     categoria_id=dados.categoria_id
                 )
-                if i == 0:
-                    primeira_transacao = TransacaoRepository.criar(db, t)
+                if indice_parcela == 0:
+                    primeira_transacao = TransacaoRepository.criar(db, parcela)
                 else:
-                    db.add(t)
+                    db.add(parcela)
 
             db.commit()
             return primeira_transacao
-        else:
-            nova_transacao = Transacao(
-                descricao=dados.descricao,
-                valor=dados.valor,
-                tipo=dados.tipo,
-                data=dados.data,
-                metodo_pagamento=dados.metodo_pagamento,
-                observacao=dados.observacao,
-                is_recorrente=dados.is_recorrente or False,
-                is_fixed=is_fixed_val,
-                is_parcelado=False,
-                num_parcelas=None,
-                parcela_atual=None,
-                grupo_parcela_id=None,
-                status=status_val,
-                data_vencimento=data_venc,
-                usuario_id=usuario_logado.id,
-                categoria_id=dados.categoria_id
-            )
-            return TransacaoRepository.criar(db, nova_transacao)
+
+        nova_transacao = Transacao(
+            descricao=dados.descricao,
+            valor=dados.valor,
+            tipo=dados.tipo,
+            data=dados.data,
+            metodo_pagamento=dados.metodo_pagamento,
+            observacao=dados.observacao,
+            is_recorrente=dados.is_recorrente or False,
+            is_fixed=eh_fixa,
+            is_parcelado=False,
+            num_parcelas=None,
+            parcela_atual=None,
+            grupo_parcela_id=None,
+            status=status_transacao,
+            data_vencimento=data_vencimento,
+            usuario_id=usuario_logado.id,
+            categoria_id=dados.categoria_id
+        )
+        return TransacaoRepository.criar(db, nova_transacao)
 
     @staticmethod
     def listar(

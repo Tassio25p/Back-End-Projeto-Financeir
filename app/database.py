@@ -5,15 +5,21 @@ from app.config import settings
 
 # Corrige o prefixo caso a URL venha como postgres:// (padrão de alguns provedores na nuvem)
 db_url = settings.DATABASE_URL
-if db_url and db_url.startswith("postgres://"):
+if db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql://", 1)
 
-# Cria a conexão principal com proteções contra timeout e conexões mortas
+# Evita que workers travem indefinidamente durante a hibernação do NeonDB e exige TLS fora do localhost.
+connect_args = {"connect_timeout": 10}
+if "sslmode=" not in db_url and not any(host in db_url for host in ("localhost", "127.0.0.1")):
+    connect_args["sslmode"] = "require"
+
+# pool_pre_ping e pool_recycle recuperam conexões encerradas após scale-to-zero do NeonDB.
 engine = create_engine(
     db_url,
-    pool_pre_ping=True,  # Testa a conexão antes de cada consulta; reconecta automaticamente se caiu
-    pool_recycle=300,    # Descarta e recria conexões com mais de 5 minutos de inatividade
-    pool_size=5,         # Limite ideal de conexões para evitar estourar limites de planos gratuitos
+    connect_args=connect_args,
+    pool_pre_ping=True,
+    pool_recycle=300,
+    pool_size=5,
     max_overflow=10
 )
 

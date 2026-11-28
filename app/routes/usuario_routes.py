@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, get_current_active_user
+from app.core.cookies import remover_cookie_sessao
+from app.core.dependencies import get_current_active_user
 from app.models.usuario_model import Usuario
 from app.schemas.usuario_schema import UsuarioResponse, UsuarioUpdate, DefinirSenhaRequest
 from app.repositories.usuario_repository import UsuarioRepository
@@ -29,14 +30,19 @@ def buscar_meu_perfil(
     return usuario_logado
 
 
-@router.delete("/me", response_model=UsuarioResponse)  
+@router.delete("/me", response_model=UsuarioResponse)
 def desativar_conta(
+    response: Response,
+    db: Session = Depends(get_db),
     usuario_logado: Usuario = Depends(get_current_active_user)
 ):
     """
-    Desativa a conta do usuário autenticado.
+    Desativa a conta do usuário autenticado, persiste no banco e limpa o cookie de sessão.
     """
     usuario_logado.ativo = False
+    db.commit()
+    db.refresh(usuario_logado)
+    remover_cookie_sessao(response)
     return usuario_logado
 
 
@@ -81,7 +87,7 @@ def definir_ou_alterar_senha(
 def salvar_configuracao_inicial(
     dados: UsuarioUpdate,
     db: Session = Depends(get_db),
-    usuario_atual: Usuario = Depends(get_current_user)
+    usuario_atual: Usuario = Depends(get_current_active_user)
 ):
     """
     Salva a configuração inicial do usuário (saldo inicial e renda mensal)
@@ -101,4 +107,4 @@ def salvar_configuracao_inicial(
         db,
         usuario_atual,
         dados_atualizados
-    )
+    )
