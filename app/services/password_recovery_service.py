@@ -85,7 +85,11 @@ class PasswordRecoveryService:
 
         CodigoRecuperacaoRepository.criar(db, novo_codigo)
 
-        EmailService.enviar_pin_recuperacao(dados.email, pin)
+        try:
+            EmailService.enviar_pin_recuperacao(dados.email, pin)
+        except Exception:
+            CodigoRecuperacaoRepository.marcar_como_usado(db, novo_codigo)
+            raise
 
         return mensagem_padrao
 
