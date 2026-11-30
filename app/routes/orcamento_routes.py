@@ -21,6 +21,7 @@ router = APIRouter(
 
 
 @router.post("/", response_model=OrcamentoResponse)
+@router.post("", response_model=OrcamentoResponse, include_in_schema=False)
 def criar_orcamento(
     dados: OrcamentoCreate,
     db: Session = Depends(get_db),
@@ -39,6 +40,7 @@ def criar_orcamento(
 
 
 @router.get("/", response_model=List[OrcamentoResponse])
+@router.get("", response_model=List[OrcamentoResponse], include_in_schema=False)
 def listar_orcamentos(
     db: Session = Depends(get_db),
     usuario_logado: Usuario = Depends(get_current_active_user)

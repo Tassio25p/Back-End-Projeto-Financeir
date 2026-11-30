@@ -21,6 +21,7 @@ router = APIRouter(
 
 
 @router.post("/", response_model=CategoriaResponse)
+@router.post("", response_model=CategoriaResponse, include_in_schema=False)
 def criar_categoria(
     dados: CategoriaCreate,
     db: Session = Depends(get_db),
@@ -37,6 +38,7 @@ def criar_categoria(
 
 
 @router.get("/", response_model=List[CategoriaResponse])
+@router.get("", response_model=List[CategoriaResponse], include_in_schema=False)
 def listar_categorias(
     db: Session = Depends(get_db),
     usuario_logado: Usuario = Depends(get_current_active_user)

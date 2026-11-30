@@ -21,6 +21,7 @@ router = APIRouter(
 
 
 @router.post("/", response_model=MetaResponse)
+@router.post("", response_model=MetaResponse, include_in_schema=False)
 def criar_meta(
     dados: MetaCreate,
     db: Session = Depends(get_db),
@@ -38,6 +39,7 @@ def criar_meta(
 
 
 @router.get("/", response_model=List[MetaResponse])
+@router.get("", response_model=List[MetaResponse], include_in_schema=False)
 def listar_metas(
     db: Session = Depends(get_db),
     usuario_logado: Usuario = Depends(get_current_active_user)

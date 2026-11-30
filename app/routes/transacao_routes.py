@@ -29,6 +29,7 @@ router = APIRouter(
 
 
 @router.post("/", response_model=TransacaoResponse)
+@router.post("", response_model=TransacaoResponse, include_in_schema=False)
 def criar_transacao(
     dados: TransacaoCreate,
     db: Session = Depends(get_db),
@@ -43,6 +44,7 @@ def criar_transacao(
 
 
 @router.get("/", response_model=List[TransacaoResponse])
+@router.get("", response_model=List[TransacaoResponse], include_in_schema=False)
 def listar_transacoes(
     data_inicio: Optional[date] = Query(None, description="Data inicial do filtro"),
     data_fim: Optional[date] = Query(None, description="Data final do filtro"),
